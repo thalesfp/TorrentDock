@@ -46,6 +46,7 @@ let project = Project(
                 ],
             ]),
             sources: ["App/Sources/**"],
+            resources: ["App/Resources/AppIcon.icon"],
             dependencies: [
                 .target(name: "Engine"),
                 .package(product: "Core"),
@@ -56,6 +57,8 @@ let project = Project(
                     "\(homebrew)/openssl@3/lib",
                 ],
                 "OTHER_LDFLAGS": ["-ltorrent-rasterbar", "-lssl", "-lcrypto", "-lc++"],
+                "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+                "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
             ])
         ),
         .target(

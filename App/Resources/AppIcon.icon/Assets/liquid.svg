@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="drop"><path d="M512 168 C512 168 770 462 770 628 A258 258 0 0 1 254 628 C254 462 512 168 512 168 Z"/></clipPath>
+    <linearGradient id="liquid" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#45dcff"/>
+      <stop offset="0.5" stop-color="#2f7bff"/>
+      <stop offset="1" stop-color="#ff4fa3"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(512 512) scale(1.12) translate(-512 -527)">
+    <g clip-path="url(#drop)">
+      <path d="M200 540 Q300 505 400 540 T600 540 T800 540 V900 H200 Z" fill="url(#liquid)"/>
+    </g>
+  </g>
+</svg>
