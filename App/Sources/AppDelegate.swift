@@ -26,7 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task { [notifier] in
             do {
-                try await notifier.requestAuthorization()
+                if try await !notifier.requestAuthorization() {
+                    Logger().error("Notifications are turned off for TorrentDock in System Settings, completion alerts will not show")
+                }
             } catch {
                 Logger().error("Notification permission request failed, completion alerts will not show: \(error.localizedDescription)")
             }

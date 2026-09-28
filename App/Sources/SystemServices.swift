@@ -11,24 +11,35 @@ struct TrashCan: FileTrasher {
     }
 }
 
-struct CompletionNotifier: TorrentNotifier {
-    func requestAuthorization() async throws {
-        try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+final class CompletionNotifier: NSObject, TorrentNotifier, UNUserNotificationCenterDelegate {
+    private nonisolated static let finishedCategory = "finished"
+
+    func requestAuthorization() async throws -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     func torrentFinished(named name: String) {
-        post(title: "Download finished", body: name)
+        post(title: "Download finished", body: name, category: Self.finishedCategory)
     }
 
     func filesReady(named name: String) {
-        post(title: "Choose files to download", body: name)
+        post(title: "Choose files to download", body: name, category: "")
     }
 
-    private func post(title: String, body: String) {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        notification.request.content.categoryIdentifier == Self.finishedCategory ? [.banner, .list, .sound] : []
+    }
+
+    private func post(title: String, body: String, category: String) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        content.categoryIdentifier = category
 
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
