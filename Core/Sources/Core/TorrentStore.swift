@@ -140,9 +140,22 @@ public final class TorrentStore {
 
         torrents.removeAll { $0.id == id }
         awaitingPicker.removeAll { $0 == id }
-        guard let savePath = await engine.remove(id), trashingFiles else { return }
+        guard let removed = await engine.remove(id), trashingFiles else { return }
 
-        for url in TrashTargets.urls(for: id, files: item.files, savePath: savePath) {
+        let targets: [URL]
+        do {
+            targets = try TrashTargets.urls(
+                files: item.files,
+                savePath: removed.savePath,
+                partFileName: removed.partFileName,
+                filesInFolder: trasher.files(in:)
+            )
+        } catch {
+            errors.append("\(item.name): files were not moved to the Trash: \(error.localizedDescription)")
+            return
+        }
+
+        for url in targets {
             do {
                 try trasher.trash(url)
             } catch {

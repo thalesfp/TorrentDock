@@ -23,6 +23,16 @@ public enum TorrentSource: Equatable, Sendable {
     }
 }
 
+public struct RemovedTorrent: Equatable, Sendable {
+    public let savePath: URL
+    public let partFileName: String
+
+    public init(savePath: URL, partFileName: String) {
+        self.savePath = savePath
+        self.partFileName = partFileName
+    }
+}
+
 public struct AddedTorrent: Equatable, Sendable {
     public let id: TorrentID
     public let name: String
@@ -94,13 +104,14 @@ public protocol TorrentEngine: AnyObject {
     func setPriorities(_ priorities: [FilePriority], for id: TorrentID)
     func resume(_ id: TorrentID)
     func pause(_ id: TorrentID)
-    func remove(_ id: TorrentID) async -> URL?
+    func remove(_ id: TorrentID) async -> RemovedTorrent?
     func saveState() async
 }
 
 @MainActor
 public protocol FileTrasher {
     func trash(_ url: URL) throws
+    func files(in folder: URL) throws -> [String]
 }
 
 @MainActor

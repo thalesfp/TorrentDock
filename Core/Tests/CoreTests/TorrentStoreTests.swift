@@ -31,9 +31,9 @@ private final class FakeEngine: TorrentEngine {
         paused.append(id)
     }
 
-    func remove(_ id: TorrentID) async -> URL? {
+    func remove(_ id: TorrentID) async -> RemovedTorrent? {
         removed.append(id)
-        return downloads
+        return RemovedTorrent(savePath: downloads, partFileName: ".abc.parts")
     }
 
     func saveState() async {}
@@ -44,12 +44,20 @@ private final class FakeTrasher: FileTrasher {
     struct TrashError: Error {}
 
     var trashed: [URL] = []
+    var folderContents: [String: [String]] = [:]
     var fail = false
+    var failListing = false
 
     func trash(_ url: URL) throws {
         if fail { throw TrashError() }
 
         trashed.append(url)
+    }
+
+    func files(in folder: URL) throws -> [String] {
+        if failListing { throw TrashError() }
+
+        return folderContents[folder.lastPathComponent] ?? []
     }
 }
 
@@ -338,14 +346,36 @@ private func downloadingHarness() throws -> Harness {
 @MainActor
 @Test func removingWithTrashMovesTorrentFolderAndPartFileToTrash() async throws {
     let harness = try harnessWithMetadata()
+    harness.trasher.folderContents["Album"] = ["01.flac", "02.flac.part", ".DS_Store"]
+
+    await harness.store.remove(id, trashingFiles: true)
+
+    #expect(harness.trasher.trashed == [downloads.appending(path: "Album"), downloads.appending(path: ".abc.parts")])
+}
+
+@MainActor
+@Test func removingWithTrashKeepsFilesTheUserAddedToTheTorrentFolder() async throws {
+    let harness = try harnessWithMetadata()
+    harness.trasher.folderContents["Album"] = ["01.flac", "02.flac.part", "cover-i-made.jpg"]
 
     await harness.store.remove(id, trashingFiles: true)
 
     #expect(harness.trasher.trashed == [
-        downloads.appending(path: "Album"),
-        downloads.appending(path: "Album.part"),
+        downloads.appending(path: "Album/01.flac"),
+        downloads.appending(path: "Album/02.flac.part"),
         downloads.appending(path: ".abc.parts"),
     ])
+}
+
+@MainActor
+@Test func unreadableTorrentFolderIsReportedAndNothingIsTrashed() async throws {
+    let harness = try harnessWithMetadata()
+    harness.trasher.failListing = true
+
+    await harness.store.remove(id, trashingFiles: true)
+
+    #expect(harness.trasher.trashed.isEmpty)
+    #expect(harness.store.errors.count == 1)
 }
 
 @MainActor
@@ -380,7 +410,7 @@ private func downloadingHarness() throws -> Harness {
 
     await harness.store.remove(id, trashingFiles: true)
 
-    #expect(harness.store.errors.count == 3)
+    #expect(harness.store.errors.count == 2)
 }
 
 @MainActor

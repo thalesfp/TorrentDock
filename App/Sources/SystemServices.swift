@@ -9,6 +9,29 @@ struct TrashCan: FileTrasher {
 
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
+
+    func files(in folder: URL) throws -> [String] {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+
+        let base = folder.standardizedFileURL.path + "/"
+        var failure: Error?
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey], errorHandler: { _, error in
+            failure = error
+            return false
+        }) else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: folder.path])
+        }
+
+        var files: [String] = []
+        for case let url as URL in enumerator {
+            if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true {
+                files.append(String(url.standardizedFileURL.path.dropFirst(base.count)))
+            }
+        }
+        if let failure { throw failure }
+
+        return files
+    }
 }
 
 final class CompletionNotifier: NSObject, TorrentNotifier, UNUserNotificationCenterDelegate {

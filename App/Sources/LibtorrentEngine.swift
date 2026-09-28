@@ -40,10 +40,11 @@ final class LibtorrentEngine: NSObject, TorrentEngine {
         session.pauseTorrent(id.rawValue)
     }
 
-    func remove(_ id: TorrentID) async -> URL? {
-        let savePath = await session.removeTorrent(id.rawValue)
+    func remove(_ id: TorrentID) async -> RemovedTorrent? {
+        let (savePath, partFileName) = await session.removeTorrent(id.rawValue)
+        guard let savePath, let partFileName else { return nil }
 
-        return savePath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        return RemovedTorrent(savePath: URL(fileURLWithPath: savePath, isDirectory: true), partFileName: partFileName)
     }
 
     func saveState() async {

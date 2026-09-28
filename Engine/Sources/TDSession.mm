@@ -1,6 +1,7 @@
 #import "TDSession.h"
 
 #include <exception>
+#include <map>
 #include <memory>
 #include <set>
 #include <utility>
@@ -28,10 +29,14 @@ static NSString *TDString(std::string const &value) {
     return [[NSString alloc] initWithBytes:value.data() length:value.size() encoding:NSUTF8StringEncoding] ?: @"";
 }
 
-static std::string TDKey(lt::info_hash_t const &hashes) {
+static std::string TDHex(lt::sha1_hash const &hash) {
     std::ostringstream stream;
-    stream << hashes.get_best();
+    stream << hash;
     return stream.str();
+}
+
+static std::string TDKey(lt::info_hash_t const &hashes) {
+    return TDHex(hashes.get_best());
 }
 
 static NSError *TDError(std::string const &message) {
@@ -66,6 +71,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
 @implementation TDSession {
     std::unique_ptr<lt::session> _session;
     std::unordered_map<std::string, lt::torrent_handle> _handles;
+    std::map<lt::torrent_handle, std::string> _keys;
     NSString *_stateDirectory;
     NSTimer *_updateTimer;
     NSUInteger _ticks;
@@ -144,8 +150,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         return;
     }
 
-    lt::info_hash_t const hashes = params.ti ? params.ti->info_hashes() : params.info_hashes;
-    std::string const key = TDKey(hashes);
+    std::string const key = path.lastPathComponent.stringByDeletingPathExtension.UTF8String;
     std::string const name = params.ti ? params.ti->name() : (params.name.empty() ? key : params.name);
     NSArray<TDFile *> *files = params.ti ? TDFiles(*params.ti) : nil;
 
@@ -162,7 +167,9 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         [self.delegate session:self didFailToRestoreFile:path message:TDString(ec.message())];
         return;
     }
+    if (_keys.count(handle)) return;
     _handles[key] = handle;
+    _keys[handle] = key;
 
     [self.delegate session:self didRestoreTorrent:TDString(key) name:TDString(name) files:files wantedIndexes:wanted];
 }
@@ -211,7 +218,11 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         if (error) *error = TDError(ec.message());
         return nil;
     }
+    if (auto existing = _keys.find(handle); existing != _keys.end()) {
+        return [[TDAddedTorrent alloc] initWithInfoHash:TDString(existing->second) name:added.name];
+    }
     _handles[key] = handle;
+    _keys[handle] = key;
     [self requestSave:handle];
 
     if (info) {
@@ -293,16 +304,14 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
 }
 
 - (void)renameFile:(lt::file_index_t)index handle:(lt::torrent_handle const &)handle to:(std::string const &)name {
-    auto const pending = std::make_pair(TDKey(handle.info_hashes()), static_cast<int>(index));
+    auto const pending = std::make_pair([self keyForHandle:handle], static_cast<int>(index));
     if (!_pendingRenames.insert(pending).second) return;
 
     handle.rename_file(index, name);
 }
 
 - (void)finishRename:(lt::file_index_t)index handle:(lt::torrent_handle const &)handle {
-    if (!handle.is_valid()) return;
-
-    _pendingRenames.erase(std::make_pair(TDKey(handle.info_hashes()), static_cast<int>(index)));
+    _pendingRenames.erase(std::make_pair([self keyForHandle:handle], static_cast<int>(index)));
 }
 
 - (void)resumeTorrent:(NSString *)infoHash {
@@ -321,15 +330,16 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     [self requestSave:found->second];
 }
 
-- (void)removeTorrent:(NSString *)infoHash completion:(void (^)(NSString *_Nullable savePath))completion {
+- (void)removeTorrent:(NSString *)infoHash completion:(void (^)(NSString *_Nullable savePath, NSString *_Nullable partFileName))completion {
     auto found = _handles.find(infoHash.UTF8String);
     if (found == _handles.end()) {
-        completion(nil);
+        completion(nil, nil);
         return;
     }
 
     lt::torrent_handle handle = found->second;
     NSString *savePath = TDString(handle.status(lt::torrent_handle::query_save_path).save_path);
+    NSString *partFileName = TDString("." + TDHex(handle.info_hashes().get_best()) + ".parts");
     std::erase_if(_pendingRenames, [key = found->first](auto const &pending) { return pending.first == key; });
     _handles.erase(found);
 
@@ -340,7 +350,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     }
 
     _removals[infoHash] = ^{
-        completion(savePath);
+        completion(savePath, partFileName);
     };
     _session->remove_torrent(handle);
 }
@@ -391,13 +401,13 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
 
 - (void)handleAlert:(lt::alert *)alert {
     if (auto *removed = lt::alert_cast<lt::torrent_removed_alert>(alert)) {
-        [self handleRemoved:TDString(TDKey(removed->info_hashes))];
+        [self handleRemoved:removed->handle];
     } else if (auto *metadata = lt::alert_cast<lt::metadata_received_alert>(alert)) {
         [self handleMetadata:metadata->handle];
     } else if (auto *update = lt::alert_cast<lt::state_update_alert>(alert)) {
         [self handleStatuses:update->status];
     } else if (auto *saved = lt::alert_cast<lt::save_resume_data_alert>(alert)) {
-        [self handleSavedResumeData:saved->params];
+        [self handleSavedResumeData:saved->params handle:saved->handle];
     } else if (auto *failure = lt::alert_cast<lt::save_resume_data_failed_alert>(alert)) {
         [self handleFailedSave:failure->handle error:failure->error];
     } else if (auto *completed = lt::alert_cast<lt::file_completed_alert>(alert)) {
@@ -417,14 +427,22 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     }
 }
 
-- (void)handleRemoved:(NSString *)key {
+- (void)handleRemoved:(lt::torrent_handle const &)handle {
+    NSString *key = TDString([self keyForHandle:handle]);
+    _keys.erase(handle);
+
     void (^completion)(void) = _removals[key];
     [_removals removeObjectForKey:key];
     if (completion) completion();
 }
 
+- (std::string)keyForHandle:(lt::torrent_handle const &)handle {
+    auto found = _keys.find(handle);
+    return found == _keys.end() ? std::string() : found->second;
+}
+
 - (BOOL)isTracked:(lt::torrent_handle const &)handle {
-    return handle.is_valid() && _handles.count(TDKey(handle.info_hashes())) > 0;
+    return handle.is_valid() && _handles.count([self keyForHandle:handle]) > 0;
 }
 
 - (void)handleMetadata:(lt::torrent_handle)handle {
@@ -436,7 +454,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     handle.pause();
     [self requestSave:handle];
     [self.delegate session:self
-        didReceiveMetadataForTorrent:TDString(TDKey(handle.info_hashes()))
+        didReceiveMetadataForTorrent:TDString([self keyForHandle:handle])
                                 name:TDString(info->name())
                                files:TDFiles(*info)];
 }
@@ -445,7 +463,10 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     NSMutableArray<TDStatus *> *result = [NSMutableArray arrayWithCapacity:statuses.size()];
 
     for (lt::torrent_status const &status : statuses) {
-        [result addObject:[[TDStatus alloc] initWithInfoHash:TDString(TDKey(status.info_hashes))
+        std::string const key = [self keyForHandle:status.handle];
+        if (key.empty()) continue;
+
+        [result addObject:[[TDStatus alloc] initWithInfoHash:TDString(key)
                                                        state:TDState(status.state)
                                                       paused:bool(status.flags & lt::torrent_flags::paused)
                                                     progress:status.progress
@@ -460,8 +481,8 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     [self.delegate session:self didUpdateStatuses:result];
 }
 
-- (void)handleSavedResumeData:(lt::add_torrent_params const &)params {
-    std::string const key = TDKey(params.ti ? params.ti->info_hashes() : params.info_hashes);
+- (void)handleSavedResumeData:(lt::add_torrent_params const &)params handle:(lt::torrent_handle const &)handle {
+    std::string const key = [self keyForHandle:handle];
     if (!_handles.count(key)) {
         [self finishSave];
         return;
@@ -499,7 +520,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
 - (void)handleFailure:(lt::torrent_handle const &)handle message:(std::string const &)message {
     if (![self isTracked:handle]) return;
 
-    [self.delegate session:self torrent:TDString(TDKey(handle.info_hashes())) didFailWithMessage:TDString(message)];
+    [self.delegate session:self torrent:TDString([self keyForHandle:handle]) didFailWithMessage:TDString(message)];
 }
 
 @end
