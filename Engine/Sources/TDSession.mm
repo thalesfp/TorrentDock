@@ -271,7 +271,9 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
 
         std::string const original = storage.file_path(index);
         if (renames.file_path(storage, index) != original) continue;
-        if ([NSFileManager.defaultManager fileExistsAtPath:TDString(storage.file_path(index, savePath))]) continue;
+        std::string const destination = storage.file_path(index, savePath);
+        if ([NSFileManager.defaultManager fileExistsAtPath:TDString(destination)]) continue;
+        if ([NSFileManager.defaultManager fileExistsAtPath:TDString(destination + ".part")]) continue;
 
         [self renameFile:index handle:handle to:original + ".part"];
     }

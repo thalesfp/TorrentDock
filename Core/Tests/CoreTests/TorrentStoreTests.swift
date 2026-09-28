@@ -404,6 +404,19 @@ private func downloadingHarness() throws -> Harness {
 }
 
 @MainActor
+@Test func removingSingleFileTorrentKeepsFolderWithTheSameName() async throws {
+    let harness = Harness()
+    harness.engine.filePathsOnDisk = ["Photos"]
+    harness.trasher.folderContents["Photos"] = ["holiday.jpg"]
+    try harness.store.add(.magnet("magnet:?xt=urn:btih:abc"), savePath: downloads)
+    harness.store.handle(.metadataReceived(id, name: "Photos", files: [FileEntry(index: 0, path: "Photos", size: 5)]))
+
+    await harness.store.remove(id, trashingFiles: true)
+
+    #expect(harness.trasher.trashed == [downloads.appending(path: ".abc.parts")])
+}
+
+@MainActor
 @Test func removingMagnetWithoutMetadataTrashesOnlyPartFile() async throws {
     let harness = Harness()
     harness.engine.filePathsOnDisk = []

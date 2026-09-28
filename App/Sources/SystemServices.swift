@@ -11,7 +11,8 @@ struct TrashCan: FileTrasher {
     }
 
     func files(in folder: URL) throws -> [String] {
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { return [] }
 
         let base = folder.standardizedFileURL.path + "/"
         var failure: Error?

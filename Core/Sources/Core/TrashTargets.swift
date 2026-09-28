@@ -14,12 +14,6 @@ public enum TrashTargets {
 
         for (root, paths) in byRoot.sorted(by: { $0.key < $1.key }) {
             let owned = Set(paths)
-
-            if paths == [root] {
-                urls.append(savePath.appending(path: root))
-                continue
-            }
-
             let folder = savePath.appending(path: root)
             let present = try filesInFolder(folder)
                 .filter { !systemFiles.contains(($0 as NSString).lastPathComponent) }
