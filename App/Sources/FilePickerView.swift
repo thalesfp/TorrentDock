@@ -37,59 +37,63 @@ struct FileSelectionEditor: View {
     let onConfirm: (FileSelection) -> Void
     let onCancel: () -> Void
 
-    @State private var selection: FileSelection
-    @State private var query = ""
-    private let tree: [FileNode]
+    @State private var model: FileSelectionModel?
 
-    init(
-        initial: FileSelection,
-        confirmTitle: String,
-        requiresChange: Bool,
-        onConfirm: @escaping (FileSelection) -> Void,
-        onCancel: @escaping () -> Void
-    ) {
-        self.initial = initial
-        self.confirmTitle = confirmTitle
-        self.requiresChange = requiresChange
-        self.onConfirm = onConfirm
-        self.onCancel = onCancel
-        _selection = State(initialValue: initial)
-        tree = FileTree.build(from: initial.files)
+    var body: some View {
+        Group {
+            if let model {
+                FileSelectionContent(
+                    model: model,
+                    confirmTitle: confirmTitle,
+                    requiresChange: requiresChange,
+                    onConfirm: onConfirm,
+                    onCancel: onCancel
+                )
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear {
+            if model == nil {
+                model = FileSelectionModel(initial: initial)
+            }
+        }
     }
+}
 
-    private var visible: [FileNode] {
-        FileTree.filter(tree, matching: query)
-    }
+private struct FileSelectionContent: View {
+    @Bindable var model: FileSelectionModel
+    let confirmTitle: String
+    let requiresChange: Bool
+    let onConfirm: (FileSelection) -> Void
+    let onCancel: () -> Void
 
     private var canConfirm: Bool {
-        selection.canConfirm && (!requiresChange || selection != initial)
+        model.selection.canConfirm && (!requiresChange || model.isChanged)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                TextField("Filter", text: $query)
+                TextField("Filter", text: $model.query)
                     .textFieldStyle(.roundedBorder)
-                Button("Select All") { selection.select(visible) }
-                Button("Select None") { selection.deselect(visible) }
+                Button("Select All") { model.selectVisible() }
+                Button("Select None") { model.deselectVisible() }
             }
 
-            List(visible, children: \.children) { node in
-                FileRow(node: node, state: selection.state(of: node)) {
-                    selection.toggle(node)
-                }
-            }
+            FileOutline(model: model)
 
             HStack {
                 Text(summary)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button(requiresChange ? "Revert" : "Cancel", role: .cancel) {
-                    selection = initial
+                    model.revert()
                     onCancel()
                 }
-                .disabled(requiresChange && selection == initial)
-                Button(confirmTitle) { onConfirm(selection) }
+                .disabled(requiresChange && !model.isChanged)
+                Button(confirmTitle) { onConfirm(model.selection) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canConfirm)
             }
@@ -97,43 +101,10 @@ struct FileSelectionEditor: View {
     }
 
     private var summary: String {
+        let selection = model.selection
         let selected = selection.selectedSize.formatted(.byteCount(style: .file))
         let total = selection.totalSize.formatted(.byteCount(style: .file))
 
         return "\(selection.selectedCount) of \(selection.files.count) files · \(selected) of \(total)"
-    }
-}
-
-private struct FileRow: View {
-    let node: FileNode
-    let state: CheckState
-    let onToggle: () -> Void
-
-    var body: some View {
-        HStack {
-            Button(action: onToggle) {
-                Image(systemName: checkboxImage)
-                    .foregroundStyle(state == .off ? Color.secondary : Color.accentColor)
-            }
-            .buttonStyle(.plain)
-
-            Image(systemName: node.children == nil ? "doc" : "folder")
-                .foregroundStyle(.secondary)
-            Text(node.name)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer()
-            Text(node.size.formatted(.byteCount(style: .file)))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-        }
-    }
-
-    private var checkboxImage: String {
-        switch state {
-        case .on: "checkmark.square.fill"
-        case .off: "square"
-        case .mixed: "minus.square.fill"
-        }
     }
 }
