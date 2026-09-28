@@ -250,8 +250,8 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         priorities.resize(static_cast<std::size_t>(info->num_files()), lt::dont_download);
     }
 
-    found->second.prioritize_files(priorities);
     [self markIncompleteFiles:found->second priorities:priorities];
+    found->second.prioritize_files(priorities);
     [self requestSave:found->second];
 }
 
