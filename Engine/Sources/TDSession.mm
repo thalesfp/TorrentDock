@@ -84,7 +84,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         _removals = [NSMutableDictionary dictionary];
 
         lt::settings_pack pack;
-        pack.set_int(lt::settings_pack::alert_mask, lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage);
+        pack.set_int(lt::settings_pack::alert_mask, lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage | lt::alert_category::file_progress);
         _session = std::make_unique<lt::session>(pack);
 
         __weak TDSession *weakSelf = self;
@@ -237,7 +237,56 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     }
 
     found->second.prioritize_files(priorities);
+    [self markIncompleteFiles:found->second priorities:priorities];
     [self requestSave:found->second];
+}
+
+- (void)markIncompleteFiles:(lt::torrent_handle const &)handle priorities:(std::vector<lt::download_priority_t> const &)priorities {
+    std::shared_ptr<lt::torrent_info const> info = handle.torrent_file();
+    if (!info) return;
+
+    lt::file_storage const &storage = info->layout();
+    lt::renamed_files const renames = handle.get_renamed_files();
+    std::vector<std::int64_t> const progress = handle.file_progress(lt::torrent_handle::piece_granularity);
+    std::string const savePath = handle.status(lt::torrent_handle::query_save_path).save_path;
+
+    for (lt::file_index_t index : storage.file_range()) {
+        std::size_t const position = static_cast<std::size_t>(static_cast<int>(index));
+        if (storage.pad_file_at(index) || position >= priorities.size() || position >= progress.size()) continue;
+        if (priorities[position] == lt::dont_download || progress[position] == storage.file_size(index)) continue;
+
+        std::string const original = storage.file_path(index);
+        if (renames.file_path(storage, index) != original) continue;
+        if ([NSFileManager.defaultManager fileExistsAtPath:TDString(storage.file_path(index, savePath))]) continue;
+
+        handle.rename_file(index, original + ".part");
+    }
+}
+
+- (void)finalizeCompletedFiles:(lt::torrent_handle const &)handle {
+    std::shared_ptr<lt::torrent_info const> info = handle.torrent_file();
+    if (!info) return;
+
+    lt::file_storage const &storage = info->layout();
+    std::vector<std::int64_t> const progress = handle.file_progress(lt::torrent_handle::piece_granularity);
+
+    for (lt::file_index_t index : storage.file_range()) {
+        std::size_t const position = static_cast<std::size_t>(static_cast<int>(index));
+        if (position < progress.size() && progress[position] == storage.file_size(index)) {
+            [self finalizeFile:index handle:handle];
+        }
+    }
+}
+
+- (void)finalizeFile:(lt::file_index_t)index handle:(lt::torrent_handle const &)handle {
+    std::shared_ptr<lt::torrent_info const> info = handle.torrent_file();
+    if (!info) return;
+
+    lt::file_storage const &storage = info->layout();
+    std::string const original = storage.file_path(index);
+    if (handle.get_renamed_files().file_path(storage, index) == original + ".part") {
+        handle.rename_file(index, original);
+    }
 }
 
 - (void)resumeTorrent:(NSString *)infoHash {
@@ -334,6 +383,14 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         [self handleSavedResumeData:saved->params];
     } else if (auto *failure = lt::alert_cast<lt::save_resume_data_failed_alert>(alert)) {
         [self handleFailedSave:failure->handle error:failure->error];
+    } else if (auto *completed = lt::alert_cast<lt::file_completed_alert>(alert)) {
+        if ([self isTracked:completed->handle]) [self finalizeFile:completed->index handle:completed->handle];
+    } else if (auto *finished = lt::alert_cast<lt::torrent_finished_alert>(alert)) {
+        if ([self isTracked:finished->handle]) [self finalizeCompletedFiles:finished->handle];
+    } else if (auto *renamed = lt::alert_cast<lt::file_renamed_alert>(alert)) {
+        if ([self isTracked:renamed->handle]) [self requestSave:renamed->handle];
+    } else if (auto *failure = lt::alert_cast<lt::file_rename_failed_alert>(alert)) {
+        [self handleFailure:failure->handle message:failure->message()];
     } else if (auto *failure = lt::alert_cast<lt::torrent_error_alert>(alert)) {
         [self handleFailure:failure->handle message:failure->message()];
     } else if (auto *failure = lt::alert_cast<lt::file_error_alert>(alert)) {

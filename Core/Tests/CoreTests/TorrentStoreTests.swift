@@ -321,18 +321,26 @@ private func downloadingHarness() throws -> Harness {
 
     await harness.store.remove(id, trashingFiles: true)
 
-    #expect(harness.trasher.trashed == [downloads.appending(path: "Album"), downloads.appending(path: ".abc.parts")])
+    #expect(harness.trasher.trashed == [
+        downloads.appending(path: "Album"),
+        downloads.appending(path: "Album.part"),
+        downloads.appending(path: ".abc.parts"),
+    ])
 }
 
 @MainActor
-@Test func removingSingleFileTorrentTrashesOnlyThatFile() async throws {
+@Test func removingSingleFileTorrentTrashesThatFileAndItsPartFile() async throws {
     let harness = Harness()
     try harness.store.add(.magnet("magnet:?xt=urn:btih:abc"), savePath: downloads)
     harness.store.handle(.metadataReceived(id, name: "movie.mkv", files: [FileEntry(index: 0, path: "movie.mkv", size: 5)]))
 
     await harness.store.remove(id, trashingFiles: true)
 
-    #expect(harness.trasher.trashed == [downloads.appending(path: "movie.mkv"), downloads.appending(path: ".abc.parts")])
+    #expect(harness.trasher.trashed == [
+        downloads.appending(path: "movie.mkv"),
+        downloads.appending(path: "movie.mkv.part"),
+        downloads.appending(path: ".abc.parts"),
+    ])
 }
 
 @MainActor
@@ -352,7 +360,7 @@ private func downloadingHarness() throws -> Harness {
 
     await harness.store.remove(id, trashingFiles: true)
 
-    #expect(harness.store.errors.count == 2)
+    #expect(harness.store.errors.count == 3)
 }
 
 @MainActor

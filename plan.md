@@ -45,6 +45,10 @@ Bundle id: com.thalesfp.TorrentDock
 - [x] Layer 4: remove (keep files / move torrent root + .parts to Trash), ratio stop at 1.0 (Core rule, once per session), completion notification (downloading -> finished/seeding), keep awake while downloading, hidden rates when paused, alert-handler guards. Verified: remove keeps files, remove+trash moves Sintel folder + .parts to Trash, no resurrection after quit, sleep assertion held only while downloading. Not verified live: notification delivery, ratio stop against a real swarm.
 - [x] Layer 5: magnet URL scheme + .torrent document type (imported UTI org.bittorrent.torrent) handled in `application(_:open:)`; single `Window` scene, app stays alive with no window and reopens it on open; file picker opens by itself when metadata arrives (queue in Core) and a "Choose files" notification is posted (macOS shows it only when the app is in the background); drag-drop of .torrent files; detail pane with the same file editor (Apply/Revert); Settings: download folder + default-app button. Verified: .torrent opened with window closed reopens window + picker, magnet URL via `open` adds torrent, detail pane and Settings render. Not verified: drag-drop, default-app button (changes system default).
 
+## After v1
+- File picker/detail pane: AppKit `NSOutlineView` (lazy rows) + `FileSelectionModel` built once; SwiftUI List was too slow for big torrents. 20k files: open 0.67s, toggle root ~0.1s.
+- Incomplete files are named `<name>.part` (engine `rename_file` on selection; renamed back on `file_completed_alert` / `torrent_finished_alert`); files already present under the final name keep it. Trash also targets `<root>.part`.
+
 ## v1.1
 Menu bar item, peers, ETA, Dock badge, speed limits, per-torrent save folder, configurable ratio.
 
