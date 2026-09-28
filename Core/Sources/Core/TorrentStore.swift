@@ -18,7 +18,6 @@ public struct TorrentItem: Identifiable, Equatable, Sendable {
     public var files: [FileEntry]?
     public var selection: FileSelection?
     public var engineStatus: EngineStatus?
-    public var errorMessage: String?
 
     public var progress: Double {
         guard selection != nil else { return 0 }
@@ -35,7 +34,7 @@ public struct TorrentItem: Identifiable, Equatable, Sendable {
     }
 
     public var status: DisplayStatus {
-        if let errorMessage { return .error(errorMessage) }
+        if let error = engineStatus?.error { return .error(error) }
         guard files != nil else { return .fetchingMetadata }
         guard selection != nil else { return .chooseFiles }
         guard let engineStatus else { return .checking }
@@ -188,7 +187,8 @@ public final class TorrentStore {
             torrents.append(item)
 
         case let .failed(id, message):
-            update(id) { $0.errorMessage = message }
+            let name = torrents.first { $0.id == id }?.name ?? id.rawValue
+            errors.append("\(name): \(message)")
 
         case let .restoreFailed(message):
             errors.append(message)

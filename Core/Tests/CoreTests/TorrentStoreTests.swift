@@ -227,12 +227,32 @@ private func downloadingHarness() throws -> Harness {
 }
 
 @MainActor
-@Test func engineErrorShowsError() throws {
+@Test func torrentErrorFromEngineShowsError() throws {
+    let harness = try downloadingHarness()
+
+    harness.store.handle(.statusesUpdated([EngineStatus(id: id, state: .downloading, isPaused: true, progress: 0.5, downloadRate: 0, uploadRate: 0, uploaded: 0, downloaded: 0, wantedDone: 0, error: "Disk full")]))
+
+    #expect(harness.store.torrents.first?.status == .error("Disk full"))
+}
+
+@MainActor
+@Test func torrentRecoversWhenEngineErrorClears() throws {
+    let harness = try downloadingHarness()
+    harness.store.handle(.statusesUpdated([EngineStatus(id: id, state: .downloading, isPaused: true, progress: 0.5, downloadRate: 0, uploadRate: 0, uploaded: 0, downloaded: 0, wantedDone: 0, error: "Disk full")]))
+
+    harness.store.handle(.statusesUpdated([status(.downloading)]))
+
+    #expect(harness.store.torrents.first?.status == .downloading)
+}
+
+@MainActor
+@Test func nonFatalEngineFailureIsReportedWithTorrentName() throws {
     let (store, _) = try storeWithMetadata()
 
-    store.handle(.failed(id, message: "Disk full"))
+    store.handle(.failed(id, message: "failed to rename file 3: File exists"))
 
-    #expect(store.torrents.first?.status == .error("Disk full"))
+    #expect(store.errors == ["Album: failed to rename file 3: File exists"])
+    #expect(store.torrents.first?.status == .chooseFiles)
 }
 
 @MainActor

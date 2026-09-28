@@ -51,6 +51,7 @@ public struct EngineStatus: Equatable, Sendable {
     public let uploaded: Int64
     public let downloaded: Int64
     public let wantedDone: Int64
+    public let error: String?
 
     public init(
         id: TorrentID,
@@ -61,7 +62,8 @@ public struct EngineStatus: Equatable, Sendable {
         uploadRate: Int,
         uploaded: Int64,
         downloaded: Int64,
-        wantedDone: Int64
+        wantedDone: Int64,
+        error: String? = nil
     ) {
         self.id = id
         self.state = state
@@ -72,6 +74,7 @@ public struct EngineStatus: Equatable, Sendable {
         self.uploaded = uploaded
         self.downloaded = downloaded
         self.wantedDone = wantedDone
+        self.error = error
     }
 }
 

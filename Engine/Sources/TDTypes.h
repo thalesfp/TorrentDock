@@ -31,6 +31,7 @@ typedef NS_ENUM(NSInteger, TDTorrentState) {
 @property (nonatomic, readonly) int64_t uploaded;
 @property (nonatomic, readonly) int64_t downloaded;
 @property (nonatomic, readonly) int64_t wantedDone;
+@property (nonatomic, readonly, copy, nullable) NSString *errorMessage;
 
 - (instancetype)initWithInfoHash:(NSString *)infoHash
                            state:(TDTorrentState)state
@@ -40,7 +41,8 @@ typedef NS_ENUM(NSInteger, TDTorrentState) {
                       uploadRate:(NSInteger)uploadRate
                         uploaded:(int64_t)uploaded
                       downloaded:(int64_t)downloaded
-                      wantedDone:(int64_t)wantedDone;
+                      wantedDone:(int64_t)wantedDone
+                    errorMessage:(nullable NSString *)errorMessage;
 
 @end
 

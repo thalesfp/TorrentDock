@@ -2,6 +2,8 @@
 
 #include <exception>
 #include <memory>
+#include <set>
+#include <utility>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -70,6 +72,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     NSInteger _outstandingSaves;
     NSMutableArray<void (^)(void)> *_saveWaiters;
     NSMutableDictionary<NSString *, void (^)(void)> *_removals;
+    std::set<std::pair<std::string, int>> _pendingRenames;
 }
 
 + (NSString *)libtorrentVersion {
@@ -259,7 +262,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         if (renames.file_path(storage, index) != original) continue;
         if ([NSFileManager.defaultManager fileExistsAtPath:TDString(storage.file_path(index, savePath))]) continue;
 
-        handle.rename_file(index, original + ".part");
+        [self renameFile:index handle:handle to:original + ".part"];
     }
 }
 
@@ -285,8 +288,21 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     lt::file_storage const &storage = info->layout();
     std::string const original = storage.file_path(index);
     if (handle.get_renamed_files().file_path(storage, index) == original + ".part") {
-        handle.rename_file(index, original);
+        [self renameFile:index handle:handle to:original];
     }
+}
+
+- (void)renameFile:(lt::file_index_t)index handle:(lt::torrent_handle const &)handle to:(std::string const &)name {
+    auto const pending = std::make_pair(TDKey(handle.info_hashes()), static_cast<int>(index));
+    if (!_pendingRenames.insert(pending).second) return;
+
+    handle.rename_file(index, name);
+}
+
+- (void)finishRename:(lt::file_index_t)index handle:(lt::torrent_handle const &)handle {
+    if (!handle.is_valid()) return;
+
+    _pendingRenames.erase(std::make_pair(TDKey(handle.info_hashes()), static_cast<int>(index)));
 }
 
 - (void)resumeTorrent:(NSString *)infoHash {
@@ -314,6 +330,7 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
 
     lt::torrent_handle handle = found->second;
     NSString *savePath = TDString(handle.status(lt::torrent_handle::query_save_path).save_path);
+    std::erase_if(_pendingRenames, [key = found->first](auto const &pending) { return pending.first == key; });
     _handles.erase(found);
 
     NSError *error;
@@ -388,8 +405,10 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     } else if (auto *finished = lt::alert_cast<lt::torrent_finished_alert>(alert)) {
         if ([self isTracked:finished->handle]) [self finalizeCompletedFiles:finished->handle];
     } else if (auto *renamed = lt::alert_cast<lt::file_renamed_alert>(alert)) {
+        [self finishRename:renamed->index handle:renamed->handle];
         if ([self isTracked:renamed->handle]) [self requestSave:renamed->handle];
     } else if (auto *failure = lt::alert_cast<lt::file_rename_failed_alert>(alert)) {
+        [self finishRename:failure->index handle:failure->handle];
         [self handleFailure:failure->handle message:failure->message()];
     } else if (auto *failure = lt::alert_cast<lt::torrent_error_alert>(alert)) {
         [self handleFailure:failure->handle message:failure->message()];
@@ -434,7 +453,8 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
                                                   uploadRate:status.upload_payload_rate
                                                     uploaded:status.all_time_upload
                                                   downloaded:status.all_time_download
-                                                  wantedDone:status.total_wanted_done]];
+                                                  wantedDone:status.total_wanted_done
+                                                errorMessage:status.errc ? TDString(status.errc.message()) : nil]];
     }
 
     [self.delegate session:self didUpdateStatuses:result];

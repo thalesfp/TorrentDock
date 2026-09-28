@@ -79,7 +79,8 @@ extension LibtorrentEngine: TDSessionDelegate {
                 uploadRate: $0.uploadRate,
                 uploaded: $0.uploaded,
                 downloaded: $0.downloaded,
-                wantedDone: $0.wantedDone
+                wantedDone: $0.wantedDone,
+                error: $0.errorMessage
             )
         }
 

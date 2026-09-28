@@ -24,7 +24,8 @@
                       uploadRate:(NSInteger)uploadRate
                         uploaded:(int64_t)uploaded
                       downloaded:(int64_t)downloaded
-                      wantedDone:(int64_t)wantedDone {
+                      wantedDone:(int64_t)wantedDone
+                    errorMessage:(nullable NSString *)errorMessage {
     self = [super init];
     if (self) {
         _infoHash = [infoHash copy];
@@ -36,6 +37,7 @@
         _uploaded = uploaded;
         _downloaded = downloaded;
         _wantedDone = wantedDone;
+        _errorMessage = [errorMessage copy];
     }
     return self;
 }
