@@ -22,6 +22,7 @@ let project = Project(
             bundleId: "com.thalesfp.TorrentDock",
             deploymentTargets: .macOS("27.0"),
             infoPlist: .extendingDefault(with: [
+                "LSApplicationCategoryType": "public.app-category.utilities",
                 "CFBundleURLTypes": [
                     ["CFBundleURLName": "Magnet link", "CFBundleURLSchemes": ["magnet"]],
                 ],
