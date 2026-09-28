@@ -11,6 +11,7 @@ private final class FakeEngine: TorrentEngine {
     var resumed: [TorrentID] = []
     var paused: [TorrentID] = []
     var removed: [TorrentID] = []
+    var filePathsOnDisk = ["Album/01.flac", "Album/02.flac.part"]
     var failAdd = false
 
     func add(_ source: TorrentSource, savePath: URL) throws -> AddedTorrent {
@@ -33,7 +34,7 @@ private final class FakeEngine: TorrentEngine {
 
     func remove(_ id: TorrentID) async -> RemovedTorrent? {
         removed.append(id)
-        return RemovedTorrent(savePath: downloads, partFileName: ".abc.parts")
+        return RemovedTorrent(savePath: downloads, partFileName: ".abc.parts", filePaths: filePathsOnDisk)
     }
 
     func saveState() async {}
@@ -379,23 +380,33 @@ private func downloadingHarness() throws -> Harness {
 }
 
 @MainActor
-@Test func removingSingleFileTorrentTrashesThatFileAndItsPartFile() async throws {
+@Test func removingSingleFileTorrentTrashesOnlyItsFileOnDisk() async throws {
     let harness = Harness()
+    harness.engine.filePathsOnDisk = ["archive.zip.part"]
     try harness.store.add(.magnet("magnet:?xt=urn:btih:abc"), savePath: downloads)
-    harness.store.handle(.metadataReceived(id, name: "movie.mkv", files: [FileEntry(index: 0, path: "movie.mkv", size: 5)]))
+    harness.store.handle(.metadataReceived(id, name: "archive.zip", files: [FileEntry(index: 0, path: "archive.zip", size: 5)]))
 
     await harness.store.remove(id, trashingFiles: true)
 
-    #expect(harness.trasher.trashed == [
-        downloads.appending(path: "movie.mkv"),
-        downloads.appending(path: "movie.mkv.part"),
-        downloads.appending(path: ".abc.parts"),
-    ])
+    #expect(harness.trasher.trashed == [downloads.appending(path: "archive.zip.part"), downloads.appending(path: ".abc.parts")])
+}
+
+@MainActor
+@Test func removingWithTrashKeepsUnrelatedPartFileWithTheSameName() async throws {
+    let harness = Harness()
+    harness.engine.filePathsOnDisk = ["archive.zip"]
+    try harness.store.add(.magnet("magnet:?xt=urn:btih:abc"), savePath: downloads)
+    harness.store.handle(.metadataReceived(id, name: "archive.zip", files: [FileEntry(index: 0, path: "archive.zip", size: 5)]))
+
+    await harness.store.remove(id, trashingFiles: true)
+
+    #expect(!harness.trasher.trashed.contains(downloads.appending(path: "archive.zip.part")))
 }
 
 @MainActor
 @Test func removingMagnetWithoutMetadataTrashesOnlyPartFile() async throws {
     let harness = Harness()
+    harness.engine.filePathsOnDisk = []
     try harness.store.add(.magnet("magnet:?xt=urn:btih:abc"), savePath: downloads)
 
     await harness.store.remove(id, trashingFiles: true)

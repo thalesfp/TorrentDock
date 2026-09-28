@@ -145,7 +145,7 @@ public final class TorrentStore {
         let targets: [URL]
         do {
             targets = try TrashTargets.urls(
-                files: item.files,
+                filePaths: removed.filePaths,
                 savePath: removed.savePath,
                 partFileName: removed.partFileName,
                 filesInFolder: trasher.files(in:)

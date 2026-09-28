@@ -32,7 +32,7 @@ extern NSErrorDomain const TDSessionErrorDomain;
 - (void)setWantedFiles:(NSArray<NSNumber *> *)wanted forTorrent:(NSString *)infoHash;
 - (void)resumeTorrent:(NSString *)infoHash;
 - (void)pauseTorrent:(NSString *)infoHash;
-- (void)removeTorrent:(NSString *)infoHash completion:(void (^)(NSString *_Nullable savePath, NSString *_Nullable partFileName))completion;
+- (void)removeTorrent:(NSString *)infoHash completion:(void (^)(NSString *_Nullable savePath, NSString *_Nullable partFileName, NSArray<NSString *> *_Nullable filePaths))completion;
 - (void)saveStateWithCompletion:(void (^)(void))completion;
 
 @end

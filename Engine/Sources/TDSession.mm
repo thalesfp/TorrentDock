@@ -330,16 +330,17 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     [self requestSave:found->second];
 }
 
-- (void)removeTorrent:(NSString *)infoHash completion:(void (^)(NSString *_Nullable savePath, NSString *_Nullable partFileName))completion {
+- (void)removeTorrent:(NSString *)infoHash completion:(void (^)(NSString *_Nullable savePath, NSString *_Nullable partFileName, NSArray<NSString *> *_Nullable filePaths))completion {
     auto found = _handles.find(infoHash.UTF8String);
     if (found == _handles.end()) {
-        completion(nil, nil);
+        completion(nil, nil, nil);
         return;
     }
 
     lt::torrent_handle handle = found->second;
     NSString *savePath = TDString(handle.status(lt::torrent_handle::query_save_path).save_path);
     NSString *partFileName = TDString("." + TDHex(handle.info_hashes().get_best()) + ".parts");
+    NSArray<NSString *> *filePaths = [self filePathsOnDisk:handle];
     std::erase_if(_pendingRenames, [key = found->first](auto const &pending) { return pending.first == key; });
     _handles.erase(found);
 
@@ -350,9 +351,26 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
     }
 
     _removals[infoHash] = ^{
-        completion(savePath, partFileName);
+        completion(savePath, partFileName, filePaths);
     };
     _session->remove_torrent(handle);
+}
+
+- (NSArray<NSString *> *)filePathsOnDisk:(lt::torrent_handle const &)handle {
+    std::shared_ptr<lt::torrent_info const> info = handle.torrent_file();
+    if (!info) return @[];
+
+    lt::file_storage const &storage = info->layout();
+    lt::renamed_files const renames = handle.get_renamed_files();
+    NSMutableArray<NSString *> *paths = [NSMutableArray array];
+
+    for (lt::file_index_t index : storage.file_range()) {
+        if (storage.pad_file_at(index)) continue;
+
+        [paths addObject:TDString(renames.file_path(storage, index))];
+    }
+
+    return paths;
 }
 
 - (NSString *)resumePathForKey:(NSString *)key {

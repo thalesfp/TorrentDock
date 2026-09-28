@@ -4,19 +4,19 @@ public enum TrashTargets {
     private static let systemFiles: Set<String> = [".DS_Store"]
 
     public static func urls(
-        files: [FileEntry]?,
+        filePaths: [String],
         savePath: URL,
         partFileName: String,
         filesInFolder: (URL) throws -> [String]
     ) throws -> [URL] {
-        let byRoot = Dictionary(grouping: files ?? []) { String($0.path.split(separator: "/").first ?? "") }
+        let byRoot = Dictionary(grouping: filePaths) { String($0.split(separator: "/").first ?? "") }
         var urls: [URL] = []
 
-        for (root, entries) in byRoot.sorted(by: { $0.key < $1.key }) {
-            let owned = Set(entries.flatMap { [$0.path, "\($0.path).part"] })
+        for (root, paths) in byRoot.sorted(by: { $0.key < $1.key }) {
+            let owned = Set(paths)
 
-            if entries.count == 1, entries[0].path == root {
-                urls += owned.sorted().map { savePath.appending(path: $0) }
+            if paths == [root] {
+                urls.append(savePath.appending(path: root))
                 continue
             }
 

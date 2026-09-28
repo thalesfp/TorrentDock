@@ -26,10 +26,12 @@ public enum TorrentSource: Equatable, Sendable {
 public struct RemovedTorrent: Equatable, Sendable {
     public let savePath: URL
     public let partFileName: String
+    public let filePaths: [String]
 
-    public init(savePath: URL, partFileName: String) {
+    public init(savePath: URL, partFileName: String, filePaths: [String]) {
         self.savePath = savePath
         self.partFileName = partFileName
+        self.filePaths = filePaths
     }
 }
 
