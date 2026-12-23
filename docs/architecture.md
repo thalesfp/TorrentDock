@@ -48,14 +48,14 @@ Commands go from `TorrentStore` to the engine. Events come back through an `Asyn
 
 ## Releases
 
-A pushed tag starts `.github/workflows/release.yml`. The workflow tests, builds, signs and notarizes the app, checks that it starts without Homebrew, and publishes the DMG at once.
+A pushed tag starts `.github/workflows/release.yml`. The workflow tests, builds, signs and notarizes the app, checks that it starts without Homebrew, and publishes the DMG at once. It then updates the cask in [homebrew-torrentdock](https://github.com/thalesfp/homebrew-torrentdock).
 
 ```sh
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-- The tag must be `vX.Y.Z` or `vX.Y.Z-rc.N`, on a commit that is in `main`. An `rc` tag becomes a prerelease.
+- The tag must be `vX.Y.Z` or `vX.Y.Z-rc.N`, on a commit that is in `main`. An `rc` tag becomes a prerelease and does not change the cask.
 - The app version comes from the tag. The build number is the workflow run number.
 
 The workflow reads these secrets from the `release` environment:
@@ -67,3 +67,4 @@ The workflow reads these secrets from the `release` environment:
 | `NOTARY_KEY` | App Store Connect API key, the text of the `.p8` file |
 | `NOTARY_KEY_ID` | ID of the API key |
 | `NOTARY_ISSUER_ID` | Issuer ID of the API key |
+| `TAP_DEPLOY_KEY` | Private SSH key of a deploy key with write access to `homebrew-torrentdock` |

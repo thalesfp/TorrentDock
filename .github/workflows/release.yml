@@ -37,6 +37,8 @@ jobs:
     environment: release
     permissions:
       contents: write
+    outputs:
+      sha256: ${{ steps.publish.outputs.sha256 }}
     env:
       APP: DerivedData/Build/Products/Release/TorrentDock.app
     steps:
@@ -103,12 +105,14 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 
       - name: Publish the release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$RUNNER_TEMP"
           name=$(basename "$DMG")
           shasum -a 256 "$name" > "$name.sha256"
+          echo "sha256=$(cut -d ' ' -f 1 "$name.sha256")" >> "$GITHUB_OUTPUT"
 
           options=(--verify-tag --generate-notes --title "TorrentDock ${GITHUB_REF_NAME#v}")
           if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
@@ -121,3 +125,30 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"
+
+  cask:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-rc.') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: thalesfp/homebrew-torrentdock
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+
+      - name: Update the Homebrew cask
+        env:
+          SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cask=Casks/torrentdock.rb
+          sed -i -e "s/^  version \".*\"/  version \"$version\"/" -e "s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" "$cask"
+          grep -qF "version \"$version\"" "$cask"
+          grep -qF "sha256 \"$SHA256\"" "$cask"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update torrentdock to $version"
+          git push
