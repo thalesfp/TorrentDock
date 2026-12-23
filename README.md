@@ -1,6 +1,8 @@
-<img src="docs/images/icon.png" width="128" alt="TorrentDock app icon">
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="TorrentDock app icon">
+</p>
 
-# TorrentDock
+<h1 align="center">TorrentDock</h1>
 
 A simple BitTorrent client for macOS. Choose the files you want before the download starts.
 
