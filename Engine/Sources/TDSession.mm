@@ -1,5 +1,12 @@
 #import "TDSession.h"
 
+#include <os/log.h>
+#include <sys/resource.h>
+#include <sys/syslimits.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <exception>
 #include <map>
 #include <memory>
@@ -24,6 +31,22 @@
 #include <libtorrent/write_resume_data.hpp>
 
 NSErrorDomain const TDSessionErrorDomain = @"TDSessionErrorDomain";
+
+static void TDRaiseOpenFileLimit(void) {
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) {
+        os_log_error(OS_LOG_DEFAULT, "Cannot read the open file limit, torrents can fail with too many open files: %{public}s", strerror(errno));
+        return;
+    }
+
+    rlim_t target = std::min<rlim_t>(OPEN_MAX, limit.rlim_max);
+    if (limit.rlim_cur >= target) return;
+
+    limit.rlim_cur = target;
+    if (setrlimit(RLIMIT_NOFILE, &limit) != 0) {
+        os_log_error(OS_LOG_DEFAULT, "Cannot raise the open file limit to %llu, torrents can fail with too many open files: %{public}s", (unsigned long long)target, strerror(errno));
+    }
+}
 
 static NSString *TDString(std::string const &value) {
     return [[NSString alloc] initWithBytes:value.data() length:value.size() encoding:NSUTF8StringEncoding] ?: @"";
@@ -91,6 +114,8 @@ static TDTorrentState TDState(lt::torrent_status::state_t state) {
         _stateDirectory = [stateDirectory copy];
         _saveWaiters = [NSMutableArray array];
         _removals = [NSMutableDictionary dictionary];
+
+        TDRaiseOpenFileLimit();
 
         lt::settings_pack pack;
         pack.set_int(lt::settings_pack::alert_mask, lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage | lt::alert_category::file_progress);
