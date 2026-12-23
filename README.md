@@ -1,6 +1,10 @@
+<img src="docs/images/icon.png" width="128" alt="TorrentDock app icon">
+
 # TorrentDock
 
 A simple BitTorrent client for macOS. Choose the files you want before the download starts.
+
+<img src="docs/images/screenshot.png" width="900" alt="TorrentDock main window with three downloads and the file list of the selected torrent">
 
 ## Features
 
