@@ -42,4 +42,28 @@ Commands go from `TorrentStore` to the engine. Events come back through an `Asyn
 - `mise.toml` pins the Tuist version. `Brewfile` lists the libraries.
 - The OpenSSL version in `Project.swift` must match the version that Homebrew's `libtorrent-rasterbar` uses.
 - The preprocessor definitions of `Engine` must match the `Cflags` in `libtorrent-rasterbar.pc`.
-- App Sandbox and Hardened Runtime are off. The app is signed for local use only.
+- App Sandbox is off.
+- Debug builds load the libraries from Homebrew. Release builds carry them in `Contents/Frameworks`, with their licenses in `Contents/Resources/Licenses` (`scripts/bundle-libraries.sh`).
+- Local builds are signed ad hoc. Releases are signed with Developer ID and Hardened Runtime. Hardened Runtime loads only libraries with the same Team ID as the app, so it does not work with ad hoc signing.
+
+## Releases
+
+A pushed tag starts `.github/workflows/release.yml`. The workflow tests, builds, signs and notarizes the app, checks that it starts without Homebrew, and publishes the DMG at once.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+- The tag must be `vX.Y.Z` or `vX.Y.Z-rc.N`, on a commit that is in `main`. An `rc` tag becomes a prerelease.
+- The app version comes from the tag. The build number is the workflow run number.
+
+The workflow reads these secrets from the `release` environment:
+
+| Secret | Value |
+| --- | --- |
+| `DEVELOPER_ID_CERTIFICATE` | Developer ID Application certificate with its private key, as a base64 `.p12` |
+| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | Password of the `.p12` |
+| `NOTARY_KEY` | App Store Connect API key, the text of the `.p8` file |
+| `NOTARY_KEY_ID` | ID of the API key |
+| `NOTARY_ISSUER_ID` | Issuer ID of the API key |
