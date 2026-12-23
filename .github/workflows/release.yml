@@ -1,0 +1,123 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the tag
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-rc.N"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+      - run: make test
+
+  release:
+    needs: test
+    runs-on: xcode-27
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: write
+    env:
+      APP: DerivedData/Build/Products/Release/TorrentDock.app
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: make setup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Import the signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          certificate="$RUNNER_TEMP/certificate.p12"
+          password=$(uuidgen)
+
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$certificate"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$certificate"
+
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::The certificate is not a valid Developer ID Application certificate"
+            exit 1
+          fi
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Prepare the notarization key
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          echo "NOTARY_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+
+      - name: Build and sign the app
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "DMG=$RUNNER_TEMP/TorrentDock-$version.dmg" >> "$GITHUB_ENV"
+          make release VERSION="${version%-rc.*}" BUILD="$GITHUB_RUN_NUMBER" SIGN_IDENTITY="$SIGN_IDENTITY"
+
+      - name: Check that the app starts without Homebrew
+        run: scripts/check-app.sh "$APP"
+
+      - name: Notarize the app and the disk image
+        env:
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          scripts/notarize.sh "$APP"
+          scripts/make-dmg.sh "$APP" "$DMG"
+          codesign --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+          scripts/notarize.sh "$DMG"
+
+      - name: Check that Gatekeeper accepts the download
+        run: |
+          spctl --assess --type execute --verbose "$APP"
+          spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          name=$(basename "$DMG")
+          shasum -a 256 "$name" > "$name.sha256"
+
+          options=(--verify-tag --generate-notes --title "TorrentDock ${GITHUB_REF_NAME#v}")
+          if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$name" "$name.sha256" --repo "$GITHUB_REPOSITORY" "${options[@]}"
+
+      - name: Delete the signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"

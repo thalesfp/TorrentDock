@@ -10,6 +10,8 @@ let project = Project(
     settings: .settings(base: [
         "SWIFT_VERSION": "6.0",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
+        "MARKETING_VERSION": "0.0.0",
+        "CURRENT_PROJECT_VERSION": "1",
         "CODE_SIGN_IDENTITY": "-",
         "CODE_SIGN_STYLE": "Manual",
         "ENABLE_HARDENED_RUNTIME": "NO",
@@ -22,6 +24,8 @@ let project = Project(
             bundleId: "com.thalesfp.TorrentDock",
             deploymentTargets: .macOS("27.0"),
             infoPlist: .extendingDefault(with: [
+                "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
                 "LSApplicationCategoryType": "public.app-category.utilities",
                 "CFBundleURLTypes": [
                     ["CFBundleURLName": "Magnet link", "CFBundleURLSchemes": ["magnet"]],

@@ -28,4 +28,5 @@ jobs:
       - run: make setup
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: make build
+      - run: make dmg
+      - run: scripts/check-app.sh DerivedData/Build/Products/Release/TorrentDock.app
