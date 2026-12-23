@@ -55,7 +55,7 @@ let project = Project(
             settings: .settings(base: [
                 "LIBRARY_SEARCH_PATHS": [
                     "\(homebrew)/libtorrent-rasterbar/lib",
-                    "\(homebrew)/openssl@3/lib",
+                    "\(homebrew)/openssl@4/lib",
                 ],
                 "OTHER_LDFLAGS": ["-ltorrent-rasterbar", "-lssl", "-lcrypto", "-lc++"],
                 "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
@@ -74,7 +74,7 @@ let project = Project(
                 "HEADER_SEARCH_PATHS": [
                     "\(homebrew)/libtorrent-rasterbar/include",
                     "\(homebrew)/boost/include",
-                    "\(homebrew)/openssl@3/include",
+                    "\(homebrew)/openssl@4/include",
                 ],
                 "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
                 "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
