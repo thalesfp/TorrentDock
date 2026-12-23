@@ -37,4 +37,4 @@ install: generate ## Build the Release app and install it in /Applications
 	@echo "Installed $(INSTALL_DIR)/TorrentDock.app"
 
 clean: ## Remove build output and the generated project
-	rm -rf $(DERIVED) TorrentDock.xcodeproj TorrentDock.xcworkspace Core/.build
+	rm -rf $(DERIVED) Derived TorrentDock.xcodeproj TorrentDock.xcworkspace Core/.build
