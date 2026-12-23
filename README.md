@@ -19,15 +19,15 @@ A simple BitTorrent client for macOS. Choose the files you want before the downl
 
 Planned: menu bar item, peer list, time remaining, Dock badge, speed limits, a save folder per torrent and a configurable ratio.
 
-## Requirements
-
-- Apple silicon Mac with macOS 27
-- Xcode 27
-- [Homebrew](https://brew.sh)
-
 ## Install
 
-There is no prebuilt download yet. Build from source:
+Download the latest DMG from [Releases](https://github.com/thalesfp/TorrentDock/releases/latest), open it and drag TorrentDock to Applications. It needs an Apple silicon Mac with macOS 27.
+
+The app does not update itself. Check the releases page for new versions, which also bring security fixes for libtorrent and OpenSSL.
+
+## Build from source
+
+You need Xcode 27 and [Homebrew](https://brew.sh).
 
 ```sh
 git clone https://github.com/thalesfp/TorrentDock.git
@@ -36,14 +36,13 @@ make setup    # installs libtorrent, OpenSSL, Boost, mise and Tuist
 make install  # builds the app and copies it to /Applications
 ```
 
-The app uses the Homebrew libraries at runtime, so keep them installed.
-
 ## Development
 
 | Command | Action |
 | --- | --- |
 | `make run` | Build and open the Debug app |
 | `make test` | Run the Core unit tests |
+| `make dmg` | Build a disk image of the Release app |
 | `make generate` | Generate the Xcode project |
 | `make clean` | Remove build output and the generated project |
 
@@ -55,4 +54,4 @@ Tuist generates the Xcode project. Edit `Project.swift`, not the project file. S
 
 ## License
 
-[MIT](LICENSE). TorrentDock uses [libtorrent](https://www.libtorrent.org) (BSD-3-Clause).
+[MIT](LICENSE). TorrentDock uses [libtorrent](https://www.libtorrent.org) (BSD-3-Clause) and [OpenSSL](https://www.openssl.org) (Apache-2.0).
