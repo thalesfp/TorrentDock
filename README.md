@@ -21,9 +21,19 @@ Planned: menu bar item, peer list, time remaining, Dock badge, speed limits, a s
 
 ## Install
 
-Download the latest DMG from [Releases](https://github.com/thalesfp/TorrentDock/releases/latest), open it and drag TorrentDock to Applications. It needs an Apple silicon Mac with macOS 27.
+You need an Apple silicon Mac with macOS 27.
 
-The app does not update itself. Check the releases page for new versions, which also bring security fixes for libtorrent and OpenSSL.
+With [Homebrew](https://brew.sh):
+
+```sh
+brew tap thalesfp/torrentdock
+brew trust --cask thalesfp/torrentdock/torrentdock
+brew install --cask torrentdock
+```
+
+Or download the latest DMG from [Releases](https://github.com/thalesfp/TorrentDock/releases/latest), open it and drag TorrentDock to Applications.
+
+The app does not update itself. Run `brew upgrade --cask torrentdock` or check the releases page for new versions, which also bring security fixes for libtorrent and OpenSSL.
 
 ## Build from source
 
