@@ -6,13 +6,17 @@ LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/Launc
 XCODEBUILD := xcodebuild -workspace TorrentDock.xcworkspace -scheme TorrentDock -destination 'platform=macOS,arch=arm64' -derivedDataPath $(DERIVED) -quiet
 
 .DEFAULT_GOAL := help
-.PHONY: help generate build run test install clean
+.PHONY: help setup generate build run test install clean
 
 help: ## Show the available commands
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <command>\n\nCommands:\n"} /^[a-z-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
+setup: ## Install the build dependencies with Homebrew and mise
+	brew bundle install --no-upgrade
+	mise install tuist
+
 generate: ## Generate the Xcode project with Tuist
-	tuist generate --no-open
+	mise exec -- tuist generate --no-open
 
 build: generate ## Build the Debug app
 	$(XCODEBUILD) -configuration Debug build
